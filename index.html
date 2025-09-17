@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Run ZIP Game</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</head>
+<body>
+  <h1>Upload and Run Your ZIP Game</h1>
+  <input type="file" id="zipInput" accept=".zip" />
+  <div id="gameContainer" style="margin-top:20px;"></div>
+
+  <script>
+    document.getElementById('zipInput').addEventListener('change', async function(e) {
+      const file = e.target.files[0];
+      if (!file) return alert('No file selected');
+
+      const zip = await JSZip.loadAsync(file);
+      const files = {};
+
+      // Extract files as blobs
+      await Promise.all(Object.keys(zip.files).map(async (filename) => {
+        const fileData = zip.files[filename];
+        if (!fileData.dir) {
+          const blob = await fileData.async('blob');
+          files[filename] = blob;
+        }
+      }));
+
+      // Create blob URLs
+      const blobUrls = {};
+      Object.keys(files).forEach(name => {
+        blobUrls[name] = URL.createObjectURL(files[name]);
+      });
+
+      // Get index.html
+      let indexContent = await zip.files['index.html']?.async('string');
+      if (!indexContent) return alert('index.html not found in ZIP!');
+
+      // Rewrite relative paths in index.html
+      Object.keys(blobUrls).forEach(filename => {
+        const safeName = filename.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // escape regex
+        indexContent = indexContent.replace(new RegExp(safeName, 'g'), blobUrls[filename]);
+      });
+
+      // Create a blob URL for modified index.html
+      const modifiedIndexBlob = new Blob([indexContent], { type: 'text/html' });
+      const modifiedIndexUrl = URL.createObjectURL(modifiedIndexBlob);
+
+      // Create iframe to run the game
+      const container = document.getElementById('gameContainer');
+      container.innerHTML = ''; // clear previous
+      const iframe = document.createElement('iframe');
+      iframe.style.width = '100%';
+      iframe.style.height = '600px';
+      iframe.src = modifiedIndexUrl;
+      container.appendChild(iframe);
+    });
+  </script>
+</body>
+</html>
